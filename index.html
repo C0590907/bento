@@ -82,7 +82,8 @@
 <script>
 const $ = id => document.getElementById(id);
 const CODES = ['A','B','C','D'];
-const LOOK = {A:['🍗','#ffe3e3'], B:['🥩','#ffebd1'], C:['🥗','#e2f4dc'], D:['🥦','#eadff7']};
+const LOOK = {A:['🍗','#ffe3e3'], B:['🥩','#ffebd1'], C:['🥗','#e2f4dc'], D:['🥦','#eadff7'], P:['🍱','#dcecfb']};
+const ORDER = [...CODES, 'P'];   // P = 不豬（固定選項）
 const KEY = 'bento-v1';
 let st = {people:[], date:'', menu:{}, orders:{}};
 try{ Object.assign(st, JSON.parse(localStorage.getItem(KEY) || '{}')); }catch(e){}
@@ -91,17 +92,17 @@ function el(tag, text, cls){ const e = document.createElement(tag); if(text !== 
 let timer;
 function toast(t){ $('toast').textContent = t; $('toast').style.display = 'block'; clearTimeout(timer); timer = setTimeout(() => $('toast').style.display = 'none', 2500); }
 const count = c => st.people.filter(n => st.orders[n] === c).length;
-const total = () => CODES.reduce((s,c) => s + count(c), 0);
+const total = () => ORDER.reduce((s,c) => s + count(c), 0);
 
 function render(){
   $('date').textContent = st.date || '還沒貼菜單喔';
   const max = Math.max(1, st.people.length);
   const dishes = CODES.filter(c => st.menu[c]);
-  if(dishes.length) dishes.push('X');
+  if(dishes.length) dishes.push('P', 'X');
   $('menu').replaceChildren(...dishes.map(c => {
     const d = el('button', undefined, 'dish'); d.style.background = c === 'X' ? '#eee8ea' : LOOK[c][1];
     const top = el('div', undefined, 'top');
-    top.append(el('span', c === 'X' ? '🙅' : LOOK[c][0], 'ico'), el('span', c === 'X' ? '今天不訂' : c + '　' + st.menu[c], 'nm'), el('span', count(c) + ' 票', 'ct'));
+    top.append(el('span', c === 'X' ? '🙅' : LOOK[c][0], 'ico'), el('span', c === 'X' ? '今天不訂' : c === 'P' ? '不豬' : c + '　' + st.menu[c], 'nm'), el('span', count(c) + ' 票', 'ct'));
     const bar = el('div', undefined, 'bar'), fill = el('i'); fill.style.width = (count(c) / max * 100) + '%'; bar.append(fill);
     d.append(top, bar, el('div', st.people.filter(n => st.orders[n] === c).join('、'), 'voters'));
     d.onclick = () => choose(c);
@@ -118,7 +119,7 @@ function render(){
 
 function choose(c){
   if(!st.people.length) return editPeople();
-  const what = c === 'X' ? '今天不訂' : `${c}　${st.menu[c]}`;
+  const what = c === 'X' ? '今天不訂' : c === 'P' ? '不豬' : `${c}　${st.menu[c]}`;
   $('who').textContent = `投給「${what}」，你是誰？`;
   $('opts').replaceChildren(...st.people.map(n => {
     const b = el('button', undefined, st.orders[n] ? 'voted' : '');
@@ -186,9 +187,9 @@ $('copy').onclick = async () => {
 // ── 四台 iPad 連線：只傳組別、菜色、票數，姓名不傳出去 ──
 let shared = null, busy = false, again = false;
 if(!st.device){ st.device = Math.random().toString(36).slice(2,10); }
-const myCounts = () => { const o = {}; [...CODES,'X'].forEach(c => o[c] = count(c)); return o; };
+const myCounts = () => { const o = {}; [...ORDER,'X'].forEach(c => o[c] = count(c)); return o; };
 const groups = () => shared && shared.at === st.at ? Object.values(shared.groups).sort((a,b) => a.name.localeCompare(b.name, 'zh-Hant')) : [];
-const groupSum = g => CODES.reduce((s,c) => s + (g.counts[c] || 0), 0);
+const groupSum = g => ORDER.reduce((s,c) => s + (g.counts[c] || 0), 0);
 const allOf = c => groups().reduce((s,g) => s + (g.counts[c] || 0), 0);
 
 async function call(body){
@@ -222,20 +223,18 @@ function renderSum(){
   const list = groups();
   $('sum').style.display = st.url && list.length ? 'block' : 'none';
   if(!list.length) return;
-  const dishes = CODES.filter(c => st.menu[c]);
+  const dishes = [...CODES.filter(c => st.menu[c]), 'P'];
   const row = (cells, tag) => { const tr = el('tr'); cells.forEach(v => tr.append(el(tag || 'td', String(v)))); return tr; };
   const table = el('table');
-  table.append(row(['組別', ...dishes, '小計', '未投'], 'th'),
+  table.append(row(['組別', ...dishes.map(c => c === 'P' ? '不豬' : c), '小計', '未投'], 'th'),
     ...list.map(g => row([g.name, ...dishes.map(c => g.counts[c] || 0), groupSum(g), g.left])),
     row([`${list.length} 組合計`, ...dishes.map(allOf), list.reduce((s,g) => s + groupSum(g), 0), list.reduce((s,g) => s + g.left, 0)]));
   $('sum').replaceChildren(table);
 }
 function report(){
-  const list = groups(), dishes = CODES.filter(c => st.menu[c]), all = st.url && list.length;
+  const list = groups(), dishes = [...CODES.filter(c => st.menu[c]), 'P'], all = st.url && list.length;
   const n = c => all ? allOf(c) : count(c);
-  const lines = [`${st.date || '午餐'}　檢查包裝課`, ...dishes.map(c => `${c}${st.menu[c]}：${n(c)} 個`), `合計：${dishes.reduce((s,c) => s + n(c), 0)} 個`];
-  if(all) lines.push(`（已回傳：${list.map(g => g.name).join('、')}）`);
-  return lines.join('\n');
+  return ['檢包課', ...dishes.filter(n).map(c => `${c === 'P' ? '不豬' : c}*${n(c)}`), `共${dishes.reduce((s,c) => s + n(c), 0)}個，謝謝`].join('\n');
 }
 const baseRender = render;
 render = function(){ baseRender(); if(st.url) $('total').textContent = `🎀 本組便當：${total()} 個 🎀`; renderSum(); };
