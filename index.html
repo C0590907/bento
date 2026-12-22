@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="便當點餐">
+<meta name="robots" content="noindex">
+<title>便當投票</title>
+<meta name="claude:search" content="便當投票小工具：貼上當天菜單訊息後，點菜色和名字投票，自動統計各餐票數和總數。名單由使用者自己輸入。">
+<style>
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  body{margin:0;padding:16px;font-family:-apple-system,"PingFang TC","Microsoft JhengHei",sans-serif;background:#fff6f8;color:#5b4a4a}
+  h1{margin:0;font-size:30px}
+  #date{font-size:18px;color:#a07d86}
+  header{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+  button{font:inherit;color:inherit;border:0;border-radius:22px;cursor:pointer;touch-action:manipulation}
+  .big{background:#ff8fab;color:#fff;font-size:24px;font-weight:bold;padding:16px 28px;box-shadow:0 5px 0 #e06b8a}
+  .big:active{transform:translateY(3px);box-shadow:0 2px 0 #e06b8a}
+  .soft{background:#fff;border:2px solid #f5b8c8;font-size:18px;padding:10px 18px}
+  #menu{display:grid;grid-template-columns:repeat(2,1fr);gap:14px;margin:18px 0 14px}
+  .dish{display:block;width:100%;border:3px solid #fff;padding:14px;text-align:left;box-shadow:0 4px 0 #f0c3cf}
+  .dish:active{transform:translateY(2px)}
+  .dish .top{display:flex;gap:10px;align-items:center}
+  .dish .ico{font-size:44px}.dish .nm{flex:1;font-size:22px;font-weight:bold}.dish .ct{font-size:40px;font-weight:bold;white-space:nowrap}
+  .bar{height:14px;border-radius:7px;background:#fff;margin:10px 0 8px;overflow:hidden}
+  .bar i{display:block;height:100%;background:#ff8fab;border-radius:7px;transition:width .4s}
+  .voters{font-size:17px;min-height:1.5em;line-height:1.5}
+  #total{background:#ffd6e0;border-radius:24px;padding:12px;text-align:center;font-size:24px;font-weight:bold}
+  footer{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;margin-top:8px}
+  .mask{position:fixed;inset:0;background:rgba(91,74,74,.5);display:none;align-items:center;justify-content:center;padding:16px;z-index:2}
+  .box{background:#fff;border-radius:28px;padding:20px;width:min(520px,100%);max-height:100%;overflow:auto;text-align:center}
+  .box h2{margin:0 0 12px;font-size:26px}
+  #wait{text-align:center;font-size:18px;color:#a07d86;margin:14px 0;line-height:1.7}
+  #opts{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:12px}
+  #opts button{background:#fff;border:3px solid #ffe0e8;padding:18px 4px;font-size:24px}
+  #opts button.voted{opacity:.55}
+  #names{text-align:center;margin:14px 0}
+  textarea{width:100%;height:220px;font:inherit;font-size:19px;padding:12px;border:2px solid #f5b8c8;border-radius:16px;margin-bottom:12px}
+  .row{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
+  #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#5b4a4a;color:#fff;font-size:21px;padding:12px 24px;border-radius:30px;display:none;z-index:3;text-align:center;max-width:90%}
+</style>
+</head>
+<body>
+<header>
+  <div><h1>🍱 今天吃什麼呢？</h1><div id="date"></div></div>
+  <button class="big" id="paste">📋 貼上今日菜單</button>
+</header>
+<div id="menu"></div>
+<div id="total"></div>
+<div id="wait"></div>
+<div id="names"></div>
+<footer>
+  <button class="soft" id="copy">💌 複製回報文字</button>
+  <button class="soft" id="clear">🧽 清掉今天的票</button>
+  <button class="soft" id="people">🐰 編輯名單</button>
+</footer>
+
+<div class="mask" id="pick"><div class="box"><h2 id="who"></h2><div id="opts"></div><button class="soft" id="back">返回</button></div></div>
+<div class="mask" id="edit"><div class="box"><h2 id="editTitle"></h2><textarea id="text"></textarea><div class="row"><button class="soft" id="no">返回</button><button class="big" id="ok">確定</button></div></div></div>
+<div id="toast"></div>
+
+<script>
+const $ = id => document.getElementById(id);
+const CODES = ['A','B','C','D'];
+const LOOK = {A:['🍗','#ffe3e3'], B:['🥩','#ffebd1'], C:['🥗','#e2f4dc'], D:['🥦','#eadff7']};
+const KEY = 'bento-v1';
+let st = {people:[], date:'', menu:{}, orders:{}};
+try{ Object.assign(st, JSON.parse(localStorage.getItem(KEY) || '{}')); }catch(e){}
+const save = () => { try{ localStorage.setItem(KEY, JSON.stringify(st)); }catch(e){} render(); };
+function el(tag, text, cls){ const e = document.createElement(tag); if(text !== undefined) e.textContent = text; if(cls) e.className = cls; return e; }
+let timer;
+function toast(t){ $('toast').textContent = t; $('toast').style.display = 'block'; clearTimeout(timer); timer = setTimeout(() => $('toast').style.display = 'none', 2500); }
+const count = c => st.people.filter(n => st.orders[n] === c).length;
+const total = () => CODES.reduce((s,c) => s + count(c), 0);
+
+function render(){
+  $('date').textContent = st.date || '還沒貼菜單喔';
+  const max = Math.max(1, st.people.length);
+  const dishes = CODES.filter(c => st.menu[c]);
+  if(dishes.length) dishes.push('X');
+  $('menu').replaceChildren(...dishes.map(c => {
+    const d = el('button', undefined, 'dish'); d.style.background = c === 'X' ? '#eee8ea' : LOOK[c][1];
+    const top = el('div', undefined, 'top');
+    top.append(el('span', c === 'X' ? '🙅' : LOOK[c][0], 'ico'), el('span', c === 'X' ? '今天不訂' : c + '　' + st.menu[c], 'nm'), el('span', count(c) + ' 票', 'ct'));
+    const bar = el('div', undefined, 'bar'), fill = el('i'); fill.style.width = (count(c) / max * 100) + '%'; bar.append(fill);
+    d.append(top, bar, el('div', st.people.filter(n => st.orders[n] === c).join('、'), 'voters'));
+    d.onclick = () => choose(c);
+    return d;
+  }));
+  $('total').textContent = `🎀 便當總數：${total()} 個 🎀`;
+  const left = st.people.filter(n => !st.orders[n]);
+  $('wait').textContent = !st.people.length ? '' : left.length ? `還沒投票（${left.length} 人）：${left.join('、')}` : '大家都投完了 🎉';
+  if(!st.people.length){
+    const b = el('button', '🐰 先點這裡輸入名單', 'soft'); b.onclick = editPeople;
+    $('names').replaceChildren(b);
+  } else $('names').replaceChildren();
+}
+
+function choose(c){
+  if(!st.people.length) return editPeople();
+  const what = c === 'X' ? '今天不訂' : `${c}　${st.menu[c]}`;
+  $('who').textContent = `投給「${what}」，你是誰？`;
+  $('opts').replaceChildren(...st.people.map(n => {
+    const b = el('button', undefined, st.orders[n] ? 'voted' : '');
+    b.append(el('b', n));
+    b.onclick = () => { st.orders[n] = c; $('pick').style.display = 'none'; save(); toast(`${n} 投給 ${what} ✓`); };
+    return b;
+  }));
+  $('pick').style.display = 'flex';
+}
+$('back').onclick = () => $('pick').style.display = 'none';
+
+function parse(raw){
+  const text = raw.replace(/[Ａ-Ｄａ-ｄ]/g, ch => String.fromCharCode(ch.charCodeAt(0) - 0xFEE0));
+  const menu = {}; let date = '';
+  for(const line of text.split(/[\r\n]+/)){
+    const m = line.match(/^\s*([A-Da-d])\s*[.、:：)）]?\s*(.+?)\s*$/);
+    if(m) menu[m[1].toUpperCase()] = m[2];
+    else if(!date && /\d{1,2}\s*\/\s*\d{1,2}/.test(line)) date = line.trim();
+  }
+  return {menu, date};
+}
+function apply(raw){
+  const {menu, date} = parse(raw);
+  if(!Object.keys(menu).length) return false;
+  // 菜單或日期不同 = 新的一餐，清掉上次的選餐
+  const changed = date !== st.date || CODES.some(c => (menu[c] || '') !== (st.menu[c] || ''));
+  if(changed){ st.orders = {}; st.menu = menu; st.date = date; }
+  save(); toast(changed ? '菜單更新好了 🎉' : '菜單跟剛剛一樣');
+  return true;
+}
+
+let onOk;
+function openEdit(title, value, hint, fn){ $('editTitle').textContent = title; $('text').value = value; $('text').placeholder = hint; onOk = fn; $('edit').style.display = 'flex'; }
+$('no').onclick = () => $('edit').style.display = 'none';
+$('ok').onclick = () => { if(onOk($('text').value) !== false) $('edit').style.display = 'none'; };
+const manual = () => openEdit('貼上廠務訊息', '', '長按這裡 → 貼上', v => { if(!apply(v)){ toast('找不到 A、B、C、D 開頭的菜色'); return false; } });
+
+$('paste').onclick = async () => {
+  let t = '';
+  try{ t = await navigator.clipboard.readText(); }catch(e){}
+  if(!t || !apply(t)){ manual(); $('text').focus(); }
+};
+// 貼上的瞬間就更新菜單，不用再按確定
+$('text').addEventListener('paste', () => setTimeout(() => {
+  if($('editTitle').textContent === '貼上廠務訊息' && apply($('text').value)) $('edit').style.display = 'none';
+}, 0));
+function editPeople(){
+  openEdit('名單（一行一個名字）', st.people.join('\n'), '一行一個名字', v => {
+    st.people = [...new Set(v.split(/[\r\n]+/).map(s => s.trim()).filter(Boolean))];
+    save();
+  });
+}
+$('people').onclick = editPeople;
+let armed;
+$('clear').onclick = () => {
+  const b = $('clear');
+  if(!armed){ b.textContent = '⚠️ 再按一次就清掉'; armed = setTimeout(() => { armed = 0; b.textContent = '🧽 清掉今天的票'; }, 3000); return; }
+  clearTimeout(armed); armed = 0; b.textContent = '🧽 清掉今天的票'; st.orders = {}; save();
+};
+$('copy').onclick = async () => {
+  const lines = [`${st.date || '午餐'}　檢查包裝課`, ...CODES.filter(c => st.menu[c]).map(c => `${c}${st.menu[c]}：${count(c)} 個`), `合計：${total()} 個`];
+  const text = lines.join('\n');
+  try{ await navigator.clipboard.writeText(text); toast('複製好了，可以貼給廠務 💌'); }
+  catch(e){ openEdit('長按下面文字 → 複製', text, '', () => true); }
+};
+render();
+</script>
+</body>
+</html>
