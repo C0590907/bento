@@ -18,25 +18,26 @@
   .big{background:#ff8fab;color:#fff;font-size:24px;font-weight:bold;padding:16px 28px;box-shadow:0 5px 0 #e06b8a}
   .big:active{transform:translateY(3px);box-shadow:0 2px 0 #e06b8a}
   .soft{background:#fff;border:2px solid #f5b8c8;font-size:18px;padding:10px 18px}
-  #menu{display:grid;grid-template-columns:repeat(2,1fr);gap:14px;margin:18px 0 14px}
-  .dish{display:block;width:100%;border:3px solid #fff;padding:14px;text-align:left;box-shadow:0 4px 0 #f0c3cf}
+  #menu{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin:8px 0}
+  .dish{display:block;width:100%;border:3px solid #fff;padding:6px 14px;text-align:left;box-shadow:0 4px 0 #f0c3cf}
   .dish:active{transform:translateY(2px)}
-  .kind{grid-column:1/-1;font-size:22px;font-weight:bold;padding:8px 16px;border-radius:14px}
+  .kind{grid-column:1/-1;font-size:18px;font-weight:bold;padding:3px 16px;border-radius:12px}
   .kind.meat,.tag.meat{background:#d9534f;color:#fff}
   .kind.veg,.tag.veg{background:#2e8b57;color:#fff}
   .kind.etc{background:#eee8ea}
   .tag{font-size:18px;font-weight:bold;padding:3px 10px;border-radius:12px}
   .dish .top{display:flex;gap:10px;align-items:center}
-  .dish .ico{font-size:44px}.dish .nm{flex:1;font-size:22px;font-weight:bold}.dish .ct{font-size:40px;font-weight:bold;white-space:nowrap}
-  .bar{height:14px;border-radius:7px;background:#fff;margin:10px 0 8px;overflow:hidden}
-  .bar i{display:block;height:100%;background:#ff8fab;border-radius:7px;transition:width .4s}
-  .voters{font-size:17px;min-height:1.5em;line-height:1.5}
-  #total{background:#ffd6e0;border-radius:24px;padding:12px;text-align:center;font-size:24px;font-weight:bold}
+  .dish .ico{font-size:32px}.dish .nm{flex:1;font-size:22px;font-weight:bold}.dish .ct{font-size:30px;font-weight:bold;white-space:nowrap}
+  .voters{font-size:16px;min-height:1.4em;line-height:1.4}
+  #total{background:#ffd6e0;border-radius:24px;padding:8px;text-align:center;font-size:24px;font-weight:bold}
   footer{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;margin-top:8px}
   .mask{position:fixed;inset:0;background:rgba(91,74,74,.5);display:none;align-items:center;justify-content:center;padding:16px;z-index:2}
   .box{background:#fff;border-radius:28px;padding:20px;width:min(520px,100%);max-height:100%;overflow:auto;text-align:center}
   .box h2{margin:0 0 12px;font-size:26px}
-  #wait{text-align:center;font-size:18px;color:#a07d86;margin:14px 0;line-height:1.7}
+  #wait{text-align:center;font-size:18px;font-weight:bold;background:#fff;border:2px solid #f5b8c8;border-radius:14px;padding:6px 12px;margin-top:8px;line-height:1.5}
+  #wait:empty{display:none}
+  #sum .toggle{display:block;margin:10px auto 0}
+  #sum .names{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));align-items:start}
   #opts{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:12px}
   #opts button{background:#fff;border:3px solid #ffe0e8;padding:18px 4px;font-size:24px}
   #opts button.voted{opacity:.55}
@@ -49,9 +50,8 @@
     h1{font-size:25px}
     #paste{width:100%}
     #menu{grid-template-columns:minmax(0,1fr);gap:12px}
-    .dish{padding:10px 14px}
-    .dish .ico{font-size:34px}.dish .nm{font-size:20px}.dish .ct{font-size:30px}
-    .bar{margin:8px 0 6px}
+    .dish{padding:6px 12px}
+    .dish .ico{font-size:28px}.dish .nm{font-size:20px}.dish .ct{font-size:26px}
     #opts{gap:8px}
     #opts button{font-size:20px;padding:14px 2px}
   }
@@ -68,11 +68,11 @@
   <div><h1>🍱 今天吃什麼呢？</h1><div id="date"></div></div>
   <button class="big" id="paste">📋 貼上今日菜單</button>
 </header>
+<div id="wait"></div>
 <div id="menu"></div>
 <div id="total"></div>
 <div id="sum"></div>
 <div id="net"></div>
-<div id="wait"></div>
 <div id="names"></div>
 <footer>
   <button class="soft" id="copy">💌 複製回報文字</button>
@@ -104,7 +104,6 @@ const total = () => ORDER.reduce((s,c) => s + count(c), 0);
 
 function render(){
   $('date').textContent = st.date || '還沒貼菜單喔';
-  const max = Math.max(1, st.people.length);
   const dishes = CODES.filter(c => st.menu[c]);
   if(dishes.length) dishes.push('P', 'X');
   // 葷食、素食、其他各自一段，前面加標題列
@@ -116,8 +115,7 @@ function render(){
     const d = el('button', undefined, 'dish'); d.style.background = c === 'X' ? '#eee8ea' : LOOK[c][1];
     const top = el('div', undefined, 'top');
     top.append(el('span', c === 'X' ? '🙅' : LOOK[c][0], 'ico'), el('span', c === 'X' ? '今天不訂' : c === 'P' ? '不豬' : c + '　' + st.menu[c], 'nm'), ...(KIND[c] ? [el('span', KIND[c], 'tag ' + (KIND[c] === '素' ? 'veg' : 'meat'))] : []),el('span', count(c) + ' 票', 'ct'));
-    const bar = el('div', undefined, 'bar'), fill = el('i'); fill.style.width = (count(c) / max * 100) + '%'; bar.append(fill);
-    d.append(top, bar, el('div', st.people.filter(n => st.orders[n] === c).join('、'), 'voters'));
+    d.append(top, el('div', st.people.filter(n => st.orders[n] === c).join('、'), 'voters'));
     d.onclick = () => choose(c);
     return title ? [el('div', title[0], 'kind ' + title[1]), d] : [d];
   }));
@@ -244,6 +242,7 @@ async function sync(){
   busy = false;
   if(again){ again = false; sync(); }
 }
+let showNames = false;   // 各組名單預設收起，畫面自動更新時維持原狀
 function renderSum(){
   const list = groups();
   $('sum').style.display = st.url && list.length ? 'block' : 'none';
@@ -264,7 +263,10 @@ function renderSum(){
     });
     return box;
   });
-  $('sum').replaceChildren(table, ...names);
+  const toggle = el('button', showNames ? '收起名單 ▲' : '看各組名單 ▼', 'soft toggle');
+  toggle.onclick = () => { showNames = !showNames; renderSum(); };
+  const all = el('div', undefined, 'names'); all.append(...names);
+  $('sum').replaceChildren(table, toggle, ...(showNames ? [all] : []));
 }
 function report(){
   const list = groups(), dishes = [...CODES.filter(c => st.menu[c]), 'P'], all = st.url && list.length;
