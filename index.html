@@ -12,7 +12,7 @@
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
   body{margin:0;padding:16px;font-family:-apple-system,"PingFang TC","Microsoft JhengHei",sans-serif;background:#fff6f8;color:#5b4a4a}
   h1{margin:0;font-size:30px}
-  #date{font-size:18px;color:#a07d86}
+  #date{font-size:20px;color:#6e4f59}
   header{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
   button{font:inherit;color:inherit;border:0;border-radius:22px;cursor:pointer;touch-action:manipulation}
   .big{background:#ff8fab;color:#fff;font-size:24px;font-weight:bold;padding:16px 28px;box-shadow:0 5px 0 #e06b8a}
@@ -22,13 +22,12 @@
   .dish{display:block;width:100%;border:3px solid #fff;padding:6px 14px;text-align:left;box-shadow:0 4px 0 #f0c3cf}
   .dish:active{transform:translateY(2px)}
   .kind{grid-column:1/-1;font-size:18px;font-weight:bold;padding:3px 16px;border-radius:12px}
-  .kind.meat,.tag.meat{background:#d9534f;color:#fff}
-  .kind.veg,.tag.veg{background:#2e8b57;color:#fff}
+  .kind.meat{background:#d9534f;color:#fff}
+  .kind.veg{background:#2e8b57;color:#fff}
   .kind.etc{background:#eee8ea}
-  .tag{font-size:18px;font-weight:bold;padding:3px 10px;border-radius:12px}
   .dish .top{display:flex;gap:10px;align-items:center}
-  .dish .ico{font-size:32px}.dish .nm{flex:1;font-size:22px;font-weight:bold}.dish .ct{font-size:30px;font-weight:bold;white-space:nowrap}
-  .voters{font-size:16px;min-height:1.4em;line-height:1.4}
+  .dish .ico{font-size:32px}.dish .nm{flex:1;font-size:26px;font-weight:bold}.dish .ct{font-size:30px;font-weight:bold;white-space:nowrap}
+  .voters{font-size:18px;color:#3f3032;min-height:1.4em;line-height:1.4}
   #total{background:#ffd6e0;border-radius:24px;padding:8px;text-align:center;font-size:24px;font-weight:bold}
   footer{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;margin-top:8px}
   .mask{position:fixed;inset:0;background:rgba(91,74,74,.5);display:none;align-items:center;justify-content:center;padding:16px;z-index:2}
@@ -39,8 +38,8 @@
   #sum .toggle{display:block;margin:10px auto 0}
   #sum .names{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));align-items:start}
   #opts{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:12px}
-  #opts button{background:#fff;border:3px solid #ffe0e8;padding:18px 4px;font-size:24px}
-  #opts button.voted{opacity:.55}
+  #opts button{background:#fff;border:3px solid #ff8fab;padding:18px 4px;font-size:28px}
+  #opts button.voted{font-size:20px;color:#8d7b80;background:#f3eef0;border-color:#f3eef0}
   #names{text-align:center;margin:14px 0}
   textarea{width:100%;height:220px;font:inherit;font-size:19px;padding:12px;border:2px solid #f5b8c8;border-radius:16px;margin-bottom:12px}
   .row{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
@@ -51,9 +50,10 @@
     #paste{width:100%}
     #menu{grid-template-columns:minmax(0,1fr);gap:12px}
     .dish{padding:6px 12px}
-    .dish .ico{font-size:28px}.dish .nm{font-size:20px}.dish .ct{font-size:26px}
+    .dish .ico{font-size:28px}.dish .nm{font-size:23px}.dish .ct{font-size:26px}
     #opts{gap:8px}
-    #opts button{font-size:20px;padding:14px 2px}
+    #opts button{font-size:23px;padding:14px 2px}
+    #opts button.voted{font-size:18px}
   }
   #sum{background:#fff;border:3px solid #ffd6e0;border-radius:24px;padding:12px;margin-top:12px;display:none}
   #sum table{width:100%;border-collapse:collapse;text-align:center;font-size:19px}
@@ -114,7 +114,7 @@ function render(){
     const title = head && (group === '葷' ? HEAD.A : group === '素' ? HEAD.C : HEAD.P);
     const d = el('button', undefined, 'dish'); d.style.background = c === 'X' ? '#eee8ea' : LOOK[c][1];
     const top = el('div', undefined, 'top');
-    top.append(el('span', c === 'X' ? '🙅' : LOOK[c][0], 'ico'), el('span', c === 'X' ? '今天不訂' : c === 'P' ? '不豬' : c + '　' + st.menu[c], 'nm'), ...(KIND[c] ? [el('span', KIND[c], 'tag ' + (KIND[c] === '素' ? 'veg' : 'meat'))] : []),el('span', count(c) + ' 票', 'ct'));
+    top.append(el('span', c === 'X' ? '🙅' : LOOK[c][0], 'ico'), el('span', c === 'X' ? '今天不訂' : c === 'P' ? '不豬' : c + '　' + st.menu[c], 'nm'), el('span', count(c) + ' 票', 'ct'));
     d.append(top, el('div', st.people.filter(n => st.orders[n] === c).join('、'), 'voters'));
     d.onclick = () => choose(c);
     return title ? [el('div', title[0], 'kind ' + title[1]), d] : [d];
@@ -132,7 +132,8 @@ function choose(c){
   if(!st.people.length) return editPeople();
   const what = c === 'X' ? '今天不訂' : c === 'P' ? '不豬' : `${c}（${KIND[c]}）${st.menu[c]}`;
   $('who').textContent = `投給「${what}」，你是誰？`;
-  $('opts').replaceChildren(...st.people.map(n => {
+  // 還沒投的排前面
+  $('opts').replaceChildren(...[...st.people].sort((a, b) => !!st.orders[a] - !!st.orders[b]).map(n => {
     const b = el('button', undefined, st.orders[n] ? 'voted' : '');
     b.append(el('b', n));
     b.onclick = () => { st.orders[n] = c; $('pick').style.display = 'none'; save(); toast(`${n} 投給 ${what} ✓`); };
