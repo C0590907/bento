@@ -21,6 +21,11 @@
   #menu{display:grid;grid-template-columns:repeat(2,1fr);gap:14px;margin:18px 0 14px}
   .dish{display:block;width:100%;border:3px solid #fff;padding:14px;text-align:left;box-shadow:0 4px 0 #f0c3cf}
   .dish:active{transform:translateY(2px)}
+  .kind{grid-column:1/-1;font-size:22px;font-weight:bold;padding:8px 16px;border-radius:14px}
+  .kind.meat,.tag.meat{background:#d9534f;color:#fff}
+  .kind.veg,.tag.veg{background:#2e8b57;color:#fff}
+  .kind.etc{background:#eee8ea}
+  .tag{font-size:18px;font-weight:bold;padding:3px 10px;border-radius:12px}
   .dish .top{display:flex;gap:10px;align-items:center}
   .dish .ico{font-size:44px}.dish .nm{flex:1;font-size:22px;font-weight:bold}.dish .ct{font-size:40px;font-weight:bold;white-space:nowrap}
   .bar{height:14px;border-radius:7px;background:#fff;margin:10px 0 8px;overflow:hidden}
@@ -54,6 +59,7 @@
   #sum table{width:100%;border-collapse:collapse;text-align:center;font-size:19px}
   #sum th,#sum td{padding:6px 4px;border-bottom:1px solid #ffe0e8}
   #sum tr:last-child td{font-weight:bold;font-size:24px;border:0}
+  .who{font-size:18px;line-height:1.7;padding:10px 6px 0}
   #net{text-align:center;font-size:15px;color:#a07d86;margin-top:6px}
 </style>
 </head>
@@ -82,7 +88,9 @@
 <script>
 const $ = id => document.getElementById(id);
 const CODES = ['A','B','C','D'];
-const LOOK = {A:['🍗','#ffe3e3'], B:['🥩','#ffebd1'], C:['🥗','#e2f4dc'], D:['🥦','#eadff7'], P:['🍱','#dcecfb']};
+const LOOK = {A:['🍗','#ffe3e3'], B:['🥩','#ffebd1'], C:['🥗','#e2f4dc'], D:['🥦','#d3efca'], P:['🍱','#dcecfb']};
+const KIND = {A:'葷', B:'葷', C:'素', D:'素'};
+const HEAD = {A:['🍖 葷食（A、B）','meat'], C:['🥬 素食（C、D）','veg'], P:['其他','etc']};
 const ORDER = [...CODES, 'P'];   // P = 不豬（固定選項）
 const KEY = 'bento-v1';
 let st = {people:[], date:'', menu:{}, orders:{}};
@@ -99,14 +107,19 @@ function render(){
   const max = Math.max(1, st.people.length);
   const dishes = CODES.filter(c => st.menu[c]);
   if(dishes.length) dishes.push('P', 'X');
-  $('menu').replaceChildren(...dishes.map(c => {
+  // 葷食、素食、其他各自一段，前面加標題列
+  let last;
+  $('menu').replaceChildren(...dishes.flatMap(c => {
+    const group = KIND[c] || 'etc', head = group !== last;
+    last = group;
+    const title = head && (group === '葷' ? HEAD.A : group === '素' ? HEAD.C : HEAD.P);
     const d = el('button', undefined, 'dish'); d.style.background = c === 'X' ? '#eee8ea' : LOOK[c][1];
     const top = el('div', undefined, 'top');
-    top.append(el('span', c === 'X' ? '🙅' : LOOK[c][0], 'ico'), el('span', c === 'X' ? '今天不訂' : c === 'P' ? '不豬' : c + '　' + st.menu[c], 'nm'), el('span', count(c) + ' 票', 'ct'));
+    top.append(el('span', c === 'X' ? '🙅' : LOOK[c][0], 'ico'), el('span', c === 'X' ? '今天不訂' : c === 'P' ? '不豬' : c + '　' + st.menu[c], 'nm'), ...(KIND[c] ? [el('span', KIND[c], 'tag ' + (KIND[c] === '素' ? 'veg' : 'meat'))] : []),el('span', count(c) + ' 票', 'ct'));
     const bar = el('div', undefined, 'bar'), fill = el('i'); fill.style.width = (count(c) / max * 100) + '%'; bar.append(fill);
     d.append(top, bar, el('div', st.people.filter(n => st.orders[n] === c).join('、'), 'voters'));
     d.onclick = () => choose(c);
-    return d;
+    return title ? [el('div', title[0], 'kind ' + title[1]), d] : [d];
   }));
   $('total').textContent = `🎀 便當總數：${total()} 個 🎀`;
   const left = st.people.filter(n => !st.orders[n]);
@@ -119,7 +132,7 @@ function render(){
 
 function choose(c){
   if(!st.people.length) return editPeople();
-  const what = c === 'X' ? '今天不訂' : c === 'P' ? '不豬' : `${c}　${st.menu[c]}`;
+  const what = c === 'X' ? '今天不訂' : c === 'P' ? '不豬' : `${c}（${KIND[c]}）${st.menu[c]}`;
   $('who').textContent = `投給「${what}」，你是誰？`;
   $('opts').replaceChildren(...st.people.map(n => {
     const b = el('button', undefined, st.orders[n] ? 'voted' : '');
@@ -184,10 +197,11 @@ $('copy').onclick = async () => {
   try{ await navigator.clipboard.writeText(text); toast('複製好了，可以貼給廠務 💌'); }
   catch(e){ openEdit('長按下面文字 → 複製', text, '', () => true); }
 };
-// ── 四台 iPad 連線：只傳組別、菜色、票數，姓名不傳出去 ──
+// ── 四台 iPad 連線：傳組別、菜色、票數、誰點了什麼（姓名會存到 Google） ──
 let shared = null, busy = false, again = false;
 if(!st.device){ st.device = Math.random().toString(36).slice(2,10); }
 const myCounts = () => { const o = {}; [...ORDER,'X'].forEach(c => o[c] = count(c)); return o; };
+const myWho = () => { const o = {}; [...ORDER,'X'].forEach(c => o[c] = st.people.filter(n => st.orders[n] === c)); return o; };
 const groups = () => shared && shared.at === st.at ? Object.values(shared.groups).sort((a,b) => a.name.localeCompare(b.name, 'zh-Hant')) : [];
 const groupSum = g => ORDER.reduce((s,c) => s + (g.counts[c] || 0), 0);
 const allOf = c => groups().reduce((s,g) => s + (g.counts[c] || 0), 0);
@@ -205,9 +219,9 @@ async function sync(){
     if((st.at || 0) > s.at) s = await call({action:'menu', at:st.at, date:st.date, menu:st.menu});
     if(s.at > (st.at || 0)){ st.at = s.at; st.date = s.date; st.menu = s.menu; st.orders = {}; toast('收到新菜單 🎉'); }
     if(st.at){
-      const mine = {name:st.group, counts:myCounts(), left:st.people.filter(n => !st.orders[n]).length};
+      const mine = {name:st.group, counts:myCounts(), left:st.people.filter(n => !st.orders[n]).length, who:myWho()};
       if(JSON.stringify(s.groups[st.device]) !== JSON.stringify(mine))
-        s = await call({action:'count', at:st.at, device:st.device, group:mine.name, counts:mine.counts, left:mine.left});
+        s = await call({action:'count', at:st.at, device:st.device, group:mine.name, counts:mine.counts, left:mine.left, who:mine.who});
     }
     shared = s;
     try{ localStorage.setItem(KEY, JSON.stringify(st)); }catch(e){}
@@ -226,10 +240,20 @@ function renderSum(){
   const dishes = [...CODES.filter(c => st.menu[c]), 'P'];
   const row = (cells, tag) => { const tr = el('tr'); cells.forEach(v => tr.append(el(tag || 'td', String(v)))); return tr; };
   const table = el('table');
-  table.append(row(['組別', ...dishes.map(c => c === 'P' ? '不豬' : c), '小計', '未投'], 'th'),
+  table.append(row(['組別', ...dishes.map(c => c === 'P' ? '不豬' : `${c}（${KIND[c]}）`), '小計', '未投'], 'th'),
     ...list.map(g => row([g.name, ...dishes.map(c => g.counts[c] || 0), groupSum(g), g.left])),
     row([`${list.length} 組合計`, ...dishes.map(allOf), list.reduce((s,g) => s + groupSum(g), 0), list.reduce((s,g) => s + g.left, 0)]));
-  $('sum').replaceChildren(table);
+  // 各組名單：誰點了什麼
+  const names = list.map(g => {
+    const box = el('div', undefined, 'who');
+    box.append(el('b', g.name));
+    [...dishes, 'X'].forEach(c => {
+      const who = (g.who && g.who[c]) || [];
+      if(who.length) box.append(el('div', `${c === 'X' ? '不訂' : c === 'P' ? '不豬' : `${c}（${KIND[c]}）`}：${who.join('、')}`));
+    });
+    return box;
+  });
+  $('sum').replaceChildren(table, ...names);
 }
 function report(){
   const list = groups(), dishes = [...CODES.filter(c => st.menu[c]), 'P'], all = st.url && list.length;
