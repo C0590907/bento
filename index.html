@@ -210,14 +210,25 @@ async function call(body){
   const r = await fetch(st.url, body ? {method:'POST', body:JSON.stringify(body)} : {cache:'no-store'});
   return r.json();
 }
+// 每天下午五點（台灣時間 = UTC 09:00）清掉菜單和點餐紀錄，名單和連線設定保留
+const DAY = 86400000, FIVE_PM = 9 * 3600000;
+const cutoff = () => Math.floor((Date.now() - FIVE_PM) / DAY) * DAY + FIVE_PM;
+function expire(){
+  if((st.at || 0) >= cutoff() || !(st.date || Object.keys(st.menu).length || Object.keys(st.orders).length)) return;
+  st.at = 0; st.date = ''; st.menu = {}; st.orders = {}; shared = null;
+  $('pick').style.display = 'none';
+  try{ localStorage.setItem(KEY, JSON.stringify(st)); }catch(e){}
+  render();
+}
 async function sync(){
+  expire();
   if(!st.url || !st.group) return;
   if(busy){ again = true; return; }
   busy = true;
   try{
     let s = await call();
     if((st.at || 0) > s.at) s = await call({action:'menu', at:st.at, date:st.date, menu:st.menu});
-    if(s.at > (st.at || 0)){ st.at = s.at; st.date = s.date; st.menu = s.menu; st.orders = {}; toast('收到新菜單 🎉'); }
+    if(s.at >= cutoff() && s.at > (st.at || 0)){ st.at = s.at; st.date = s.date; st.menu = s.menu; st.orders = {}; toast('收到新菜單 🎉'); }
     if(st.at){
       const mine = {name:st.group, counts:myCounts(), left:st.people.filter(n => !st.orders[n]).length, who:myWho()};
       if(JSON.stringify(s.groups[st.device]) !== JSON.stringify(mine))
