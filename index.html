@@ -35,6 +35,9 @@
   .box h2{margin:0 0 12px;font-size:26px}
   #wait{text-align:center;font-size:18px;font-weight:bold;background:#fff;border:2px solid #f5b8c8;border-radius:14px;padding:6px 12px;margin-top:8px;line-height:1.5}
   #wait:empty{display:none}
+  #duty{display:flex;justify-content:center;align-items:center;gap:8px 14px;flex-wrap:wrap;background:#fff3c4;border:2px solid #f0c34e;border-radius:14px;padding:6px 12px;margin-top:8px;font-size:22px;font-weight:bold}
+  #duty:empty{display:none}
+  #duty button{font-size:17px;font-weight:normal;background:#fff;border:2px solid #f0c34e;padding:6px 14px}
   #sum .toggle{display:block;margin:10px auto 0}
   #sum .names{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));align-items:start}
   #opts{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:12px}
@@ -68,6 +71,7 @@
   <div><h1>🍱 今天吃什麼呢？</h1><div id="date"></div></div>
   <button class="big" id="paste">📋 貼上今日菜單</button>
 </header>
+<div id="duty"></div>
 <div id="wait"></div>
 <div id="menu"></div>
 <div id="total"></div>
@@ -79,6 +83,7 @@
   <button class="soft" id="clear">🧽 清掉今天的票</button>
   <button class="soft" id="setup">⚙️ 連線設定</button>
   <button class="soft" id="people">🐰 編輯名單</button>
+  <button class="soft" id="dutyEdit">🧹 值日生排班</button>
 </footer>
 
 <div class="mask" id="pick"><div class="box"><h2 id="who"></h2><div id="opts"></div><button class="soft" id="back">返回</button></div></div>
@@ -233,6 +238,15 @@ async function sync(){
       if(JSON.stringify(s.groups[st.device]) !== JSON.stringify(mine))
         s = await call({action:'count', at:st.at, device:st.device, group:mine.name, counts:mine.counts, left:mine.left, who:mine.who});
     }
+    // 把本組名單傳給值日生排班用（有改才傳）
+    if(s.duty && s.duty.groups){
+      const sent = s.duty.groups.find(g => g.group === st.group);
+      const key = JSON.stringify([st.group, st.people]);
+      if(key !== st.roster || (st.people.length && !sent)){
+        s = await call({action:'roster', device:st.device, group:st.group, names:st.people});
+        st.roster = key;
+      }
+    }
     shared = s;
     try{ localStorage.setItem(KEY, JSON.stringify(st)); }catch(e){}
     $('net').textContent = `🟢 已連線（本機：${st.group}）`;
@@ -274,8 +288,56 @@ function report(){
   const n = c => all ? allOf(c) : count(c);
   return ['檢包課', ...dishes.filter(n).map(c => `${c === 'P' ? '不豬' : c}*${n(c)}`), `共${dishes.reduce((s,c) => s + n(c), 0)}個，謝謝`].join('\n');
 }
+// ── 值日生（拿便當＋拉貨）：排班規則在 Google 連線程式，這裡只負責顯示和按鈕 ──
+const duty = () => (st.url && shared && shared.duty && shared.duty.groups) ? shared.duty : null;
+async function sendDuty(body){
+  try{
+    const s = await call(body);
+    if(!s.duty || !s.duty.groups) return toast('Google 連線程式還是舊版，值日生還不能用');
+    shared = s; render();
+  }catch(e){ toast('連不上網路，值日生沒有改到'); }
+}
+function showPick(title, nodes){ $('who').textContent = title; $('opts').replaceChildren(...nodes); $('pick').style.display = 'flex'; }
+function pickButton(text, fn){ const b = el('button', text); b.onclick = fn; return b; }
+const closePick = () => $('pick').style.display = 'none';
+// 請假：先選代理人，再選代多久
+function leave(name){
+  const d = duty(); if(!d) return;
+  const sub = (by, todayOnly) => { closePick(); sendDuty({action:'dutySub', name, by, todayOnly}); };
+  const people = d.groups.flatMap(g => g.names).filter(n => !d.pair.includes(n));
+  showPick(`${name} 請假，誰代理？`, [
+    ...(d.subs[name] ? [pickButton('取消代理', () => sub(''))] : []),
+    ...people.map(n => pickButton(n, () => showPick(`${n} 代理 ${name}`, [pickButton('只代今天', () => sub(n, true)), pickButton('代整週', () => sub(n, false))])))
+  ]);
+}
+function renderDuty(){
+  const d = duty();
+  if(!d || !d.pair.length) return $('duty').replaceChildren();
+  const label = n => d.subs[n] ? `${d.subs[n].by}（代 ${n}）` : n;
+  $('duty').replaceChildren(el('span', `🧹 本週值日生（拿便當＋拉貨）：${d.pair.map(label).join('、')}`), ...d.pair.map(n => pickButton(`${n} 請假`, () => leave(n))));
+}
+// 值日生按鈕：看排班表、開始／重新排班
+$('dutyEdit').onclick = () => {
+  if(!st.url || !shared) return toast('要先連線，才能看值日生');
+  const d = duty(); if(!d) return toast('Google 連線程式還是舊版，值日生還不能用');
+  const line = t => { const e = el('div', t); e.style.cssText = 'grid-column:1/-1;font-size:20px'; return e; };
+  const count = d.groups.reduce((s,g) => s + g.names.length, 0);
+  let armedStart;
+  const start = pickButton(d.pair.length ? '重新排班' : '開始排班', () => {
+    if(count < 2) return toast('名單不到 2 個人，不能排班');
+    if(!armedStart){ start.textContent = '⚠️ 再按一次確定'; armedStart = setTimeout(() => { armedStart = 0; start.textContent = d.pair.length ? '重新排班' : '開始排班'; }, 3000); return; }
+    clearTimeout(armedStart); closePick(); sendDuty({action:'dutyStart'});
+  });
+  start.style.gridColumn = '1/-1';
+  showPick('值日生排班', [
+    line(`已收到 ${d.groups.length} 組、${count} 人`),
+    ...d.groups.map(g => line(`${g.group}（${g.names.length} 人）：${g.names.join('、')}`)),
+    ...(d.pair.length ? [line(`本週：${d.pair.join('＋')}`), ...d.later.map((p,i) => line(`第 ${i + 2} 週：${p.join('＋')}`))] : []),
+    start
+  ]);
+};
 const baseRender = render;
-render = function(){ baseRender(); if(st.url) $('total').textContent = `🎀 本組便當：${total()} 個 🎀`; renderSum(); };
+render = function(){ baseRender(); if(st.url) $('total').textContent = `🎀 本組便當：${total()} 個 🎀`; renderSum(); renderDuty(); };
 $('setup').onclick = () => openEdit('連線設定', `${st.group || ''}\n${st.url || ''}`, '第一行：組別名稱\n第二行：連線網址', v => {
   const [group = '', url = ''] = v.split(/[\r\n]+/).map(s => s.trim());
   if(url && !url.startsWith('https://')){ toast('第二行要貼 https 開頭的連線網址'); return false; }
