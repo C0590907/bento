@@ -295,26 +295,30 @@ async function sendDuty(body){
     const s = await call(body);
     if(!s.duty || !s.duty.groups) return toast('Google 連線程式還是舊版，值日生還不能用');
     shared = s; render();
+    toast(s.denied ? '密碼不對，沒有排班' : '排班排好了 🎉');
   }catch(e){ toast('連不上網路，值日生沒有改到'); }
 }
 function showPick(title, nodes){ $('who').textContent = title; $('opts').replaceChildren(...nodes); $('pick').style.display = 'flex'; }
 function pickButton(text, fn){ const b = el('button', text); b.onclick = fn; return b; }
 const closePick = () => $('pick').style.display = 'none';
-// 請假：先選代理人，再選代多久
-function leave(name){
-  const d = duty(); if(!d) return;
-  const sub = (by, todayOnly) => { closePick(); sendDuty({action:'dutySub', name, by, todayOnly}); };
-  const people = d.groups.flatMap(g => g.names).filter(n => !d.pair.includes(n));
-  showPick(`${name} 請假，誰代理？`, [
-    ...(d.subs[name] ? [pickButton('取消代理', () => sub(''))] : []),
-    ...people.map(n => pickButton(n, () => showPick(`${n} 代理 ${name}`, [pickButton('只代今天', () => sub(n, true)), pickButton('代整週', () => sub(n, false))])))
-  ]);
-}
 function renderDuty(){
   const d = duty();
   if(!d || !d.pair.length) return $('duty').replaceChildren();
-  const label = n => d.subs[n] ? `${d.subs[n].by}（代 ${n}）` : n;
-  $('duty').replaceChildren(el('span', `🧹 本週值日生（拿便當＋拉貨）：${d.pair.map(label).join('、')}`), ...d.pair.map(n => pickButton(`${n} 請假`, () => leave(n))));
+  $('duty').replaceChildren(el('span', `🧹 本週值日生（拿便當＋拉貨）：${d.pair.join('、')}`));
+}
+// 開始／重新排班要管理密碼；第一次使用時設定
+function askPin(hasPin){
+  const box = el('input'); box.type = 'password'; box.autocomplete = 'off';
+  box.placeholder = hasPin ? '管理密碼' : '新密碼（至少 4 個字）';
+  box.style.cssText = 'grid-column:1/-1;font:inherit;font-size:24px;padding:12px;border:2px solid #f5b8c8;border-radius:16px;text-align:center';
+  const ok = pickButton('確定', async () => {
+    const pin = box.value.trim();
+    if(!hasPin && pin.length < 4) return toast('密碼至少 4 個字');
+    closePick();
+    await sendDuty({action:'dutyStart', pin});
+  });
+  ok.style.gridColumn = '1/-1';
+  showPick(hasPin ? '請輸入管理密碼' : '第一次使用：設定管理密碼', [box, ok]);
 }
 // 值日生按鈕：看排班表、開始／重新排班
 $('dutyEdit').onclick = () => {
@@ -322,11 +326,9 @@ $('dutyEdit').onclick = () => {
   const d = duty(); if(!d) return toast('Google 連線程式還是舊版，值日生還不能用');
   const line = t => { const e = el('div', t); e.style.cssText = 'grid-column:1/-1;font-size:20px'; return e; };
   const count = d.groups.reduce((s,g) => s + g.names.length, 0);
-  let armedStart;
-  const start = pickButton(d.pair.length ? '重新排班' : '開始排班', () => {
+  const start = pickButton(d.pair.length ? '重新排班（管理職）' : '開始排班（管理職）', () => {
     if(count < 2) return toast('名單不到 2 個人，不能排班');
-    if(!armedStart){ start.textContent = '⚠️ 再按一次確定'; armedStart = setTimeout(() => { armedStart = 0; start.textContent = d.pair.length ? '重新排班' : '開始排班'; }, 3000); return; }
-    clearTimeout(armedStart); closePick(); sendDuty({action:'dutyStart'});
+    askPin(d.hasPin);
   });
   start.style.gridColumn = '1/-1';
   showPick('值日生排班', [
