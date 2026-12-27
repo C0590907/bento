@@ -196,10 +196,32 @@ $('clear').onclick = () => {
   if(!armed){ b.textContent = '⚠️ 再按一次就清掉'; armed = setTimeout(() => { armed = 0; b.textContent = '🧽 清掉今天的票'; }, 3000); return; }
   clearTimeout(armed); armed = 0; b.textContent = '🧽 清掉今天的票'; st.orders = {}; save();
 };
-$('copy').onclick = async () => {
+async function copyReport(){
   const text = report();
   try{ await navigator.clipboard.writeText(text); toast('複製好了，可以貼給廠務 💌'); }
   catch(e){ openEdit('長按下面文字 → 複製', text, '', () => true); }
+}
+// 結單前檢查：哪一組還有人沒點、哪一組今天還沒傳上來
+function unfinished(){
+  const mine = st.people.filter(n => !st.orders[n]);
+  const out = mine.length ? [`${st.group || '本組'}：還有 ${mine.length} 人沒點（${mine.join('、')}）`] : [];
+  if(!st.url) return out;
+  if(!shared) return [...out, '還沒連上網路，看不到其他組'];
+  const got = groups().filter(g => g.name !== st.group);
+  got.forEach(g => { if(g.left) out.push(`${g.name}：還有 ${g.left} 人沒點`); });
+  // 應該要有哪些組：看值日生名單收到的組別
+  ((duty() || {}).groups || []).forEach(g => {
+    if(g.group !== st.group && !got.some(x => x.name === g.group)) out.push(`${g.group}：今天還沒收到投票`);
+  });
+  return out;
+}
+$('copy').onclick = () => {
+  const list = unfinished();
+  if(!list.length) return copyReport();
+  const nodes = list.map(t => { const e = el('div', t); e.style.cssText = 'grid-column:1/-1;font-size:22px'; return e; });
+  const go = pickButton('還是要結單（複製回報文字）', () => { closePick(); copyReport(); });
+  go.style.gridColumn = '1/-1';
+  showPick('⚠️ 還有人沒點，先別結單', [...nodes, go]);
 };
 // ── 四台 iPad 連線：傳組別、菜色、票數、誰點了什麼（姓名會存到 Google） ──
 let shared = null, busy = false, again = false;
