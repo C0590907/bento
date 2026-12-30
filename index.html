@@ -180,11 +180,32 @@ function parse(raw){
 function apply(raw){
   const {menu, date} = parse(raw);
   if(!Object.keys(menu).length) return false;
-  // 菜單或日期不同 = 新的一餐，清掉上次的選餐
-  const changed = date !== st.date || CODES.some(c => (menu[c] || '') !== (st.menu[c] || ''));
-  if(changed){ st.orders = {}; st.menu = menu; st.date = date; st.at = Date.now(); }
-  save(); toast(changed ? '菜單更新好了 🎉' : '菜單跟剛剛一樣');
+  useMenu(menu, date);
   return true;
+}
+const sameMenu = (m, menu, date) => m.date === date && CODES.every(c => (m.menu[c] || '') === (menu[c] || ''));
+const hasMenu = m => m && m.at >= cutoff() && Object.keys(m.menu || {}).length > 0;
+async function useMenu(menu, date){
+  // 先看大家現在用的菜單（這台可能還沒收到）
+  let now = hasMenu(st) ? st : null;
+  if(st.url){ try{ const s = await call(); if(hasMenu(s)) now = s; }catch(e){} }
+  // 菜單一樣：票數保留，只跟上大家的菜單
+  if(now && sameMenu(now, menu, date)){
+    if(!sameMenu(st, menu, date)) st.orders = {};
+    st.at = now.at; st.date = date; st.menu = menu;
+    save(); return toast('菜單跟剛剛一樣，票數保留');
+  }
+  const replace = () => { st.orders = {}; st.menu = menu; st.date = date; st.at = Date.now(); save(); toast('菜單更新好了 🎉'); };
+  if(!now) return replace();
+  const line = t => { const e = el('div', t); e.style.cssText = 'grid-column:1/-1;font-size:20px'; return e; };
+  const go = pickButton('換掉菜單（大家的票清掉）', () => { closePick(); replace(); });
+  go.style.gridColumn = '1/-1';
+  showPick('⚠️ 今天已經有菜單了', [
+    line(`剛剛貼的跟現在的不一樣：${date || ''}`),
+    ...CODES.filter(c => menu[c]).map(c => line(`${c}　${menu[c]}`)),
+    line('不確定就按「返回」'),
+    go
+  ]);
 }
 
 let onOk;
@@ -272,6 +293,8 @@ async function sync(){
   busy = true;
   try{
     let s = await call();
+    // 同一份菜單被貼了兩次：跟著雲端那份走，票數保留
+    if(st.at && s.at !== st.at && hasMenu(s) && sameMenu(s, st.menu, st.date)) st.at = s.at;
     if((st.at || 0) > s.at) s = await call({action:'menu', at:st.at, date:st.date, menu:st.menu});
     if(s.at >= cutoff() && s.at > (st.at || 0)){ st.at = s.at; st.date = s.date; st.menu = s.menu; st.orders = {}; toast('收到新菜單 🎉'); }
     if(st.at){
