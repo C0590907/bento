@@ -75,6 +75,7 @@
   .tool:active{transform:translateY(3px)}
   #toBento{background:#ffd6e0;box-shadow:0 6px 0 #eaa9ba}
   #toPack{background:#cfe3f5;box-shadow:0 6px 0 #9dbdda}
+  .tool span.tr, .tr{display:block;font-size:max(13px,.6em);font-weight:normal;line-height:1.7;opacity:.85;white-space:pre-line}
 </style>
 </head>
 <body>
@@ -417,6 +418,61 @@ setInterval(sync, 15000);
 document.addEventListener('visibilitychange', () => { if(!document.hidden) sync(); });
 render();
 sync();
+// ── 中文下面加印尼文、緬甸文（只加在畫面上，資料和回報文字不變）──
+const WORDS = [
+  [/^檢包小幫手/, 'Asisten Inspeksi & Kemasan', 'စစ်ဆေးထုပ်ပိုးရေး အကူ'],
+  [/^要做什麼/, 'Mau apa? Tekan di bawah', 'ဘာလုပ်မလဲ? နှိပ်ပါ'],
+  [/^便當投票/, 'Pesan makan siang', 'ထမင်းဘူး မှာရန်'],
+  [/^點餐、結單提示/, 'Pesan makanan', 'အစားအစာ မှာရန်'],
+  [/^本週值日生$/, 'Piket minggu ini', 'ဒီအပတ် တာဝန်ကျသူ'],
+  [/^包材領用$/, 'Ambil bahan kemasan', 'ထုပ်ပိုးပစ္စည်း ထုတ်ယူရန်'],
+  [/^領料登記/, 'Catat pengambilan & stok', 'ထုတ်ယူမှတ်တမ်းနှင့် လက်ကျန်'],
+  [/^要連公司/, 'Harus pakai Wi-Fi kantor', 'ကုမ္ပဏီ Wi-Fi ချိတ်ရန် လိုသည်'],
+  [/^首頁/, 'Beranda', 'ပင်မစာမျက်နှာ'],
+  [/^今天吃什麼/, 'Makan apa hari ini?', 'ဒီနေ့ ဘာစားမလဲ'],
+  [/^貼上今日菜單/, 'Tempel menu hari ini', 'ယနေ့ မီနူး ထည့်ရန်'],
+  [/^還沒貼菜單/, 'Menu belum ada', 'မီနူး မရှိသေးပါ'],
+  [/^葷食/, 'Daging', 'အသားဟင်း'],
+  [/^素食/, 'Vegetarian', 'သက်သတ်လွတ်'],
+  [/^其他$/, 'Lainnya', 'အခြား'],
+  [/^不豬$/, 'Tanpa babi', 'ဝက်သား မပါ'],
+  [/^今天不訂/, 'Tidak pesan hari ini', 'ဒီနေ့ မမှာပါ'],
+  [/^(本組便當|便當總數)/, 'Jumlah kotak makan', 'ထမင်းဘူး စုစုပေါင်း'],
+  [/^還沒投票/, 'Belum memilih', 'မရွေးရသေးသူ'],
+  [/^大家都投完了/, 'Semua sudah memilih', 'အားလုံး ရွေးပြီးပြီ'],
+  [/^本週值日生（/, 'Piket minggu ini (ambil makanan & barang)', 'ဒီအပတ် တာဝန်ကျသူ (ထမင်းနှင့် ပစ္စည်း ယူရန်)'],
+  [/^複製回報文字/, 'Salin laporan', 'အစီရင်ခံစာ ကူးရန်'],
+  [/^清掉今天的票/, 'Hapus pilihan hari ini', 'ဒီနေ့ ရွေးချယ်မှု ဖျက်ရန်'],
+  [/^再按一次就清掉/, 'Tekan lagi untuk hapus', 'ဖျက်ရန် ထပ်နှိပ်ပါ'],
+  [/^連線設定/, 'Pengaturan koneksi', 'ချိတ်ဆက်မှု ဆက်တင်'],
+  [/^編輯名單/, 'Ubah daftar nama', 'အမည်စာရင်း ပြင်ရန်'],
+  [/^值日生排班/, 'Jadwal piket', 'တာဝန်ဇယား'],
+  [/^先點這裡輸入名單/, 'Tekan untuk isi nama', 'အမည်ထည့်ရန် နှိပ်ပါ'],
+  [/^投給/, 'Siapa nama kamu?', 'သင့်အမည် ဘာလဲ'],
+  [/^返回$/, 'Kembali', 'နောက်သို့'],
+  [/^確定$/, 'OK', 'အတည်ပြု'],
+  [/^看各組名單/, 'Lihat nama tiap grup', 'အဖွဲ့လိုက် အမည်ကြည့်ရန်'],
+  [/^收起名單/, 'Tutup daftar', 'စာရင်း ပိတ်ရန်'],
+  [/^還有人沒點/, 'Masih ada yang belum memilih', 'မမှာရသေးသူ ရှိပါသေးသည်'],
+  [/^今天已經有菜單了/, 'Menu hari ini sudah ada', 'ဒီနေ့ မီနူး ရှိပြီးသား'],
+  [/^換掉菜單/, 'Ganti menu (pilihan dihapus)', 'မီနူးပြောင်းရန် (ရွေးချယ်မှု ပျက်မည်)'],
+  [/^不確定就按/, 'Jika ragu, tekan Kembali', 'မသေချာလျှင် နောက်သို့ ကိုနှိပ်ပါ'],
+  [/^菜單跟剛剛一樣/, 'Menu sama, pilihan tetap', 'မီနူးတူသည်၊ ရွေးချယ်မှု မပျက်ပါ'],
+  [/^(菜單更新好了|收到新菜單)/, 'Menu baru sudah masuk', 'မီနူးအသစ် ရောက်ပါပြီ']
+];
+function bilingual(){
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT), nodes = [];
+  while(walker.nextNode()) nodes.push(walker.currentNode);
+  nodes.forEach(n => {
+    const p = n.parentElement;
+    if(p.closest('.tr,script,style,textarea,option,svg') || (n.nextSibling && n.nextSibling.className === 'tr')) return;
+    const text = n.nodeValue.replace(/^[^一-鿿A-Za-z0-9]+/, '').trim();
+    const w = text && WORDS.find(x => x[0].test(text));
+    if(w) p.insertBefore(el('span', w[1] + '\n' + w[2], 'tr'), n.nextSibling);
+  });
+}
+new MutationObserver(bilingual).observe(document.body, {childList:true, subtree:true});
+bilingual();
 </script>
 </body>
 </html>
