@@ -64,12 +64,31 @@
   #sum tr:last-child td{font-weight:bold;font-size:24px;border:0}
   .who{font-size:18px;line-height:1.7;padding:10px 6px 0}
   #net{text-align:center;font-size:15px;color:#a07d86;margin-top:6px}
+  #home{position:fixed;inset:0;z-index:10;overflow:auto;background:#f6f3ee;color:#3d3833;text-align:center;padding:20px}
+  #home h1{margin:12px 0 4px;font-size:34px}
+  #home p{margin:0 0 20px;font-size:18px;color:#776f66}
+  .tools{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:18px;max-width:760px;margin:0 auto}
+  .tool{display:block;border-radius:28px;padding:30px 16px;text-decoration:none;color:inherit;touch-action:manipulation}
+  .tool b{display:block;font-size:30px;margin:8px 0}
+  .tool span{display:block;font-size:18px;line-height:1.5}
+  .tool i{display:block;font-style:normal;font-size:72px;line-height:1.2}
+  .tool:active{transform:translateY(3px)}
+  #toBento{background:#ffd6e0;box-shadow:0 6px 0 #eaa9ba}
+  #toPack{background:#cfe3f5;box-shadow:0 6px 0 #9dbdda}
 </style>
 </head>
 <body>
+<div id="home">
+  <h1>🧰 檢包小幫手</h1>
+  <p>要做什麼？點一下</p>
+  <div class="tools">
+    <a class="tool" id="toBento" href="#bento" role="button"><i>🍱</i><b>便當投票</b><span>點餐、結單提示<br>本週值日生</span></a>
+    <a class="tool" id="toPack" href="http://192.168.1.152:8081/"><i>📦</i><b>包材領用</b><span>領料登記、庫存、要叫貨<br>（要連公司 Wi-Fi）</span></a>
+  </div>
+</div>
 <header>
   <div><h1>🍱 今天吃什麼呢？</h1><div id="date"></div></div>
-  <button class="big" id="paste">📋 貼上今日菜單</button>
+  <div class="row"><button class="soft" id="goHome">🏠 首頁</button><button class="big" id="paste">📋 貼上今日菜單</button></div>
 </header>
 <div id="duty"></div>
 <div id="wait"></div>
@@ -368,6 +387,9 @@ $('setup').onclick = () => openEdit('連線設定', `${st.group || ''}\n${st.url
   if(url && !group){ toast('第一行要打組別名稱'); return false; }
   st.group = group; st.url = url; shared = null; $('net').textContent = ''; save();
 });
+// 首頁和便當在同一頁切換，平板上的連線設定不會不見
+$('toBento').onclick = e => { e.preventDefault(); $('home').style.display = 'none'; window.scrollTo(0, 0); };
+$('goHome').onclick = () => $('home').style.display = 'block';
 setInterval(sync, 15000);
 document.addEventListener('visibilitychange', () => { if(!document.hidden) sync(); });
 render();
