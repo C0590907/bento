@@ -313,6 +313,7 @@ async function sync(){
       }
     }
     shared = s;
+    if(s.duty && s.duty.hasPin) st.locked = true;
     try{ localStorage.setItem(KEY, JSON.stringify(st)); }catch(e){}
     $('net').textContent = `🟢 已連線（本機：${st.group}）`;
     render();
@@ -405,12 +406,32 @@ $('dutyEdit').onclick = () => {
 };
 const baseRender = render;
 render = function(){ baseRender(); if(st.url) $('total').textContent = `🎀 本組便當：${total()} 個 🎀`; renderSum(); renderDuty(); };
-$('setup').onclick = () => openEdit('連線設定', `${st.group || ''}\n${st.url || ''}`, '第一行：組別名稱\n第二行：連線網址', v => {
+const editSetup = () => openEdit('連線設定', `${st.group || ''}\n${st.url || ''}`, '第一行：組別名稱\n第二行：連線網址', v => {
   const [group = '', url = ''] = v.split(/[\r\n]+/).map(s => s.trim());
   if(url && !url.startsWith('https://')){ toast('第二行要貼 https 開頭的連線網址'); return false; }
   if(url && !group){ toast('第一行要打組別名稱'); return false; }
+  // 網址換了要先連得上才會再鎖，打錯還能改回來
+  if(url !== st.url) st.locked = false;
   st.group = group; st.url = url; shared = null; $('net').textContent = ''; save();
 });
+// 連上過、也設了管理密碼之後，改連線設定要先輸入密碼
+function askUnlock(){
+  const box = el('input'); box.type = 'password'; box.autocomplete = 'off'; box.placeholder = '管理密碼';
+  box.style.cssText = 'grid-column:1/-1;font:inherit;font-size:24px;padding:12px;border:2px solid #f5b8c8;border-radius:16px;text-align:center';
+  const ok = pickButton('確定', async () => {
+    const pin = box.value.trim();
+    closePick();
+    try{
+      const s = await call({action:'unlock', pin});
+      if(s.unlocked === undefined) return toast('Google 連線程式還是舊版，暫時不能解鎖');
+      if(!s.unlocked) return toast('密碼不對');
+      editSetup();
+    }catch(e){ toast('連不上網路，現在不能改連線設定'); }
+  });
+  ok.style.gridColumn = '1/-1';
+  showPick('請輸入管理密碼', [box, ok]);
+}
+$('setup').onclick = () => st.locked && st.url ? askUnlock() : editSetup();
 // 首頁和便當在同一頁切換，平板上的連線設定不會不見
 $('toBento').onclick = e => { e.preventDefault(); $('home').style.display = 'none'; window.scrollTo(0, 0); };
 $('goHome').onclick = () => $('home').style.display = 'block';
